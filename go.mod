@@ -7,7 +7,7 @@ toolchain go1.27.4
 require (
 	github.com/Netcracker/qubership-prometheus-adapter-operator/api v0.0.0-20261208072020-80abbb90e118
 	github.com/go-logr/logr v1.4.4
-	github.com/onsi/ginkgo/v2 v2.34.0
+	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
 	github.com/prometheus/common v0.74.0
 	github.com/stretchr/testify v1.12.1
