@@ -36,7 +36,7 @@ RUN go mod edit \
         -require=golang.org/x/crypto@v0.60.0 \
         -require=golang.org/x/net@v0.64.0 \
         -require=golang.org/x/oauth2@v0.38.0 \
-        -require=golang.org/x/text@v0.44.0 \
+        -require=golang.org/x/text@v0.45.0 \
         -require=google.golang.org/grpc@v1.85.0 \
     && go mod tidy
 
