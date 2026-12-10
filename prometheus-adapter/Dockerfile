@@ -34,7 +34,7 @@ RUN go mod edit \
         -require=go.opentelemetry.io/otel/sdk@v1.47.0 \
         -require=go.opentelemetry.io/otel/trace@v1.47.0 \
         -require=golang.org/x/crypto@v0.61.0 \
-        -require=golang.org/x/net@v0.64.0 \
+        -require=golang.org/x/net@v0.65.0 \
         -require=golang.org/x/oauth2@v0.38.0 \
         -require=golang.org/x/text@v0.45.0 \
         -require=google.golang.org/grpc@v1.85.0 \
