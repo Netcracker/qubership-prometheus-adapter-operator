@@ -406,7 +406,7 @@ func (r *PrometheusAdapterReconciler) handleDeployment(cr *promv1.PrometheusAdap
 		log.Error(err, "failed creating Deployment manifest")
 		return err
 	}
-    
+
 	// Roll the pods out when the adapter config changes: the adapter reads it only at startup.
 	checksum, err := r.configChecksum(cr)
 	if err != nil {
