@@ -29,10 +29,10 @@ RUN apk add --no-cache \
 
 RUN go mod edit \
         -replace=go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp=go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp@v0.64.0 \
-        -require=go.opentelemetry.io/otel@v1.47.0 \
-        -require=go.opentelemetry.io/otel/metric@v1.47.0 \
-        -require=go.opentelemetry.io/otel/sdk@v1.47.0 \
-        -require=go.opentelemetry.io/otel/trace@v1.47.0 \
+        -require=go.opentelemetry.io/otel@v1.48.0 \
+        -require=go.opentelemetry.io/otel/metric@v1.48.0 \
+        -require=go.opentelemetry.io/otel/sdk@v1.48.0 \
+        -require=go.opentelemetry.io/otel/trace@v1.48.0 \
         -require=golang.org/x/crypto@v0.61.0 \
         -require=golang.org/x/net@v0.65.0 \
         -require=golang.org/x/oauth2@v0.38.0 \
