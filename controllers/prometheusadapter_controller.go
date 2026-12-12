@@ -24,6 +24,7 @@ import (
 	promv1 "github.com/Netcracker/qubership-prometheus-adapter-operator/api/v1"
 	"github.com/Netcracker/qubership-prometheus-adapter-operator/controllers/config"
 	"github.com/Netcracker/qubership-prometheus-adapter-operator/controllers/prometheusadapter"
+	utils "github.com/Netcracker/qubership-prometheus-adapter-operator/controllers/utils"
 
 	"github.com/go-logr/logr"
 	appsv1 "k8s.io/api/apps/v1"
@@ -35,7 +36,6 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
-	"sigs.k8s.io/controller-runtime/pkg/predicate"
 )
 
 // PrometheusAdapterReconciler reconciles a PrometheusAdapter object
@@ -142,9 +142,10 @@ func (r *PrometheusAdapterReconciler) Reconcile(ctx context.Context, req ctrl.Re
 // SetupWithManager creates a contreller for PrometheusAdapter
 func (r *PrometheusAdapterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&promv1.PrometheusAdapter{}).
-		WithEventFilter(predicate.GenerationChangedPredicate{}).
-		Complete(r)
+	    For(&promv1.PrometheusAdapter{}).
+	    Owns(&corev1.ConfigMap{}).
+		WithEventFilter(utils.PrometheusAdapterIgnorePredicates()).
+	    Complete(r)
 }
 
 func (r *PrometheusAdapterReconciler) createResource(cr *promv1.PrometheusAdapter, o K8sResource) error {
@@ -406,6 +407,17 @@ func (r *PrometheusAdapterReconciler) handleDeployment(cr *promv1.PrometheusAdap
 		return err
 	}
 
+	// Roll the pods out when the adapter config changes: the adapter reads it only at startup.
+	checksum, err := r.configChecksum(cr)
+	if err != nil {
+		log.Error(err, "failed computing prometheus-adapter config checksum")
+		return err
+	}
+	if m.Spec.Template.Annotations == nil {
+		m.Spec.Template.Annotations = map[string]string{}
+	}
+	m.Spec.Template.Annotations[utils.ConfigChecksumAnnotation] = checksum
+
 	if err = r.createResource(cr, m); err != nil {
 		if errors.IsAlreadyExists(err) {
 			e := &appsv1.Deployment{ObjectMeta: m.ObjectMeta}
@@ -425,6 +437,16 @@ func (r *PrometheusAdapterReconciler) handleDeployment(cr *promv1.PrometheusAdap
 		return err
 	}
 	return nil
+}
+
+// configChecksum returns the checksum of the prometheus-adapter ConfigMap data in the CR namespace.
+func (r *PrometheusAdapterReconciler) configChecksum(cr *promv1.PrometheusAdapter) (string, error) {
+	cm := &corev1.ConfigMap{}
+	key := types.NamespacedName{Name: utils.PrometheusAdapterConfig, Namespace: cr.GetNamespace()}
+	if err := r.Client.Get(context.TODO(), key, cm); err != nil {
+		return "", err
+	}
+	return utils.ConfigChecksum(cm.Data)
 }
 
 func getTagFromImage(image string) string {
