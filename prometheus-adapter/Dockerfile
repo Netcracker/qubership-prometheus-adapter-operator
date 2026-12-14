@@ -13,7 +13,7 @@
 # limitations under the License.
 
 # hadolint global ignore=DL3018
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS builder
 ARG BUILDPLATFORM
 ARG TARGETOS
 ARG TARGETARCH
@@ -29,21 +29,21 @@ RUN apk add --no-cache \
 
 RUN go mod edit \
         -replace=go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp=go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp@v0.64.0 \
-        -require=go.opentelemetry.io/otel@v1.47.0 \
-        -require=go.opentelemetry.io/otel/metric@v1.47.0 \
-        -require=go.opentelemetry.io/otel/sdk@v1.47.0 \
-        -require=go.opentelemetry.io/otel/trace@v1.47.0 \
-        -require=golang.org/x/crypto@v0.59.0 \
-        -require=golang.org/x/net@v0.63.0 \
+        -require=go.opentelemetry.io/otel@v1.48.0 \
+        -require=go.opentelemetry.io/otel/metric@v1.48.0 \
+        -require=go.opentelemetry.io/otel/sdk@v1.48.0 \
+        -require=go.opentelemetry.io/otel/trace@v1.48.0 \
+        -require=golang.org/x/crypto@v0.61.0 \
+        -require=golang.org/x/net@v0.65.0 \
         -require=golang.org/x/oauth2@v0.38.0 \
-        -require=golang.org/x/text@v0.44.0 \
+        -require=golang.org/x/text@v0.45.0 \
         -require=google.golang.org/grpc@v1.85.0 \
     && go mod tidy
 
 RUN CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" GO111MODULE=on \
     go build -mod=readonly -trimpath -o /adapter sigs.k8s.io/prometheus-adapter/cmd/adapter
 
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
 WORKDIR /
 COPY --from=builder /adapter ./
