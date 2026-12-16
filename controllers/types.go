@@ -29,7 +29,14 @@ var (
 
 	// ThreeMinutes represents 3 minutes in milliseconds
 	ThreeMinutes = 3 * time.Minute
+
+	// RolloutCheckInterval is how often the operator checks an unfinished prometheus-adapter rollout.
+	RolloutCheckInterval = 30 * time.Second
 )
+
+// ProgressDeadlineExceededReason is the reason of the Deployment Progressing condition
+// when the rollout makes no progress within spec.progressDeadlineSeconds.
+const ProgressDeadlineExceededReason = "ProgressDeadlineExceeded"
 
 // KindedNamespacedName holds K8s resource kind, namespace and name.
 type KindedNamespacedName struct {

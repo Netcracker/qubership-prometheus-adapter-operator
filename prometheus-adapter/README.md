@@ -1,10 +1,9 @@
 # Prometheus Adapter
 
-This repository builds a custom Docker image of `prometheus-adapter` to add an ability to reload config without the pod's
-restart.
+This directory builds a custom Docker image of `prometheus-adapter`.
 
-The `entrypoint.sh` script logic:
+The adapter reads its configuration only at startup. When the rules change, the operator writes a checksum of the
+configuration to the pod template, and the Deployment rolls out new pods with the new rules.
 
-* wrap the run of `prometheus-adapter` binary
-* watch the directory with the config
-* re-run `prometheus-adapter` binary if the configuration file was changed
+`entrypoint.sh` runs the `prometheus-adapter` binary with `exec`, so the adapter receives SIGTERM and shuts down
+gracefully during a rollout.

@@ -59,6 +59,12 @@ spec:
         ports:
           - containerPort: 6443
             name: https
+        lifecycle:
+          # Keep serving while the endpoint removal reaches kube-apiserver and kube-proxy.
+          # SIGTERM follows the sleep, so the adapter stops only after new requests have moved to other pods.
+          preStop:
+            exec:
+              command: ["sleep", "5"]
         livenessProbe:
           httpGet:
             path: /livez

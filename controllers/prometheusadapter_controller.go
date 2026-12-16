@@ -33,6 +33,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	utilerrors "k8s.io/apimachinery/pkg/util/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -83,34 +84,31 @@ func (r *PrometheusAdapterReconciler) Reconcile(ctx context.Context, req ctrl.Re
 		cfg.SetActivatedBy(&req.NamespacedName)
 	}
 
-	// Manage prometheus-adapter ConfigMap
+	// Manage prometheus-adapter ConfigMap. The Deployment checksum is computed from it, so stop on failure.
 	if err := r.handleConfigMap(customResourceInstance); err != nil {
 		return ctrl.Result{}, err
 	}
 
-	// Manage prometheus-adapter ServiceAccount
-	if err := r.handleServiceAccount(customResourceInstance); err != nil {
-		return ctrl.Result{}, err
-	}
-
-	// Manage prometheus-adapter ClusterRole
-	if err := r.handleClusterRole(customResourceInstance); err != nil {
-		return ctrl.Result{}, err
-	}
-
-	// Manage prometheus-adapter ClusterRoleBinding
-	if err := r.handleClusterRoleBinding(customResourceInstance); err != nil {
-		return ctrl.Result{}, err
-	}
-
-	// Manage prometheus-adapter Service
-	if err := r.handleService(customResourceInstance); err != nil {
-		return ctrl.Result{}, err
+	// A failure in one of these resources must not block a rule rollout: the running adapter does not depend
+	// on these writes. Keep going to the Deployment and return the errors after it so that they are retried.
+	var errs []error
+	for _, handle := range []func(*promv1.PrometheusAdapter) error{
+		r.handleServiceAccount,
+		r.handleClusterRole,
+		r.handleClusterRoleBinding,
+		r.handleService,
+	} {
+		if err := handle(customResourceInstance); err != nil {
+			errs = append(errs, err)
+		}
 	}
 
 	// Manage prometheus-adapter Deployment
 	if err := r.handleDeployment(customResourceInstance); err != nil {
-		return ctrl.Result{}, err
+		errs = append(errs, err)
+	}
+	if len(errs) > 0 {
+		return ctrl.Result{}, utilerrors.NewAggregate(errs)
 	}
 
 	isDeploymentAvailable := r.checkDeploymentStatus(customResourceInstance)
@@ -135,6 +133,15 @@ func (r *PrometheusAdapterReconciler) Reconcile(ctx context.Context, req ctrl.Re
 		}
 	}
 
+	if done, stalled, msg := r.checkDeploymentRollout(customResourceInstance); !done {
+		if stalled {
+			log.Error(fmt.Errorf("%s", msg), "prometheus-adapter rollout stalled: the old pods keep serving the previous rules")
+		} else {
+			log.Info("prometheus-adapter rollout in progress: " + msg)
+		}
+		return ctrl.Result{RequeueAfter: RolloutCheckInterval}, nil
+	}
+
 	log.Info("reconciliation finished")
 	return ctrl.Result{}, nil
 }
@@ -142,10 +149,10 @@ func (r *PrometheusAdapterReconciler) Reconcile(ctx context.Context, req ctrl.Re
 // SetupWithManager creates a contreller for PrometheusAdapter
 func (r *PrometheusAdapterReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
-	    For(&promv1.PrometheusAdapter{}).
-	    Owns(&corev1.ConfigMap{}).
+		For(&promv1.PrometheusAdapter{}).
+		Owns(&corev1.ConfigMap{}).
 		WithEventFilter(utils.PrometheusAdapterIgnorePredicates()).
-	    Complete(r)
+		Complete(r)
 }
 
 func (r *PrometheusAdapterReconciler) createResource(cr *promv1.PrometheusAdapter, o K8sResource) error {
@@ -228,6 +235,44 @@ func (r *PrometheusAdapterReconciler) checkDeploymentStatus(cr *promv1.Prometheu
 
 	// TODO: What's the right way to check availability?
 	return d.Status.UnavailableReplicas == 0 && d.Status.AvailableReplicas > 0
+}
+
+// checkDeploymentRollout reports whether every pod of the prometheus-adapter Deployment runs the current pod template.
+// stalled is true when the Deployment controller has given up on the rollout.
+func (r *PrometheusAdapterReconciler) checkDeploymentRollout(cr *promv1.PrometheusAdapter) (done, stalled bool, msg string) {
+	d := &appsv1.Deployment{}
+	key := types.NamespacedName{Name: "prometheus-adapter", Namespace: cr.GetNamespace()}
+	if err := r.Client.Get(context.TODO(), key, d); err != nil {
+		return false, false, fmt.Sprintf("cannot read Deployment %s: %v", key, err)
+	}
+	return deploymentRolloutStatus(d)
+}
+
+// deploymentRolloutStatus reports whether every pod of d runs the current pod template.
+//
+// A rollout can stall without making the Deployment unavailable: with maxUnavailable set to 0 the old pods keep
+// serving while a new pod cannot start, for example because of required pod anti-affinity or a namespace quota.
+// checkDeploymentStatus does not see this, so the stalled rollout is reported here.
+func deploymentRolloutStatus(d *appsv1.Deployment) (done, stalled bool, msg string) {
+	if d.Generation > d.Status.ObservedGeneration {
+		return false, false, "the Deployment controller has not observed the new pod template yet"
+	}
+	for _, c := range d.Status.Conditions {
+		if c.Type == appsv1.DeploymentProgressing && c.Reason == ProgressDeadlineExceededReason {
+			return false, true, c.Message
+		}
+	}
+	replicas := int32(1)
+	if d.Spec.Replicas != nil {
+		replicas = *d.Spec.Replicas
+	}
+	if d.Status.UpdatedReplicas < replicas {
+		return false, false, fmt.Sprintf("%d of %d replicas run the new pod template", d.Status.UpdatedReplicas, replicas)
+	}
+	if d.Status.Replicas > d.Status.UpdatedReplicas {
+		return false, false, fmt.Sprintf("%d old replicas are still running", d.Status.Replicas-d.Status.UpdatedReplicas)
+	}
+	return true, false, ""
 }
 
 func (r *PrometheusAdapterReconciler) handleServiceAccount(cr *promv1.PrometheusAdapter) error {
@@ -428,6 +473,7 @@ func (r *PrometheusAdapterReconciler) handleDeployment(cr *promv1.PrometheusAdap
 			e.SetLabels(m.GetLabels())
 			e.Spec.Template = m.Spec.Template
 			e.Spec.Replicas = m.Spec.Replicas
+			e.Spec.Strategy = m.Spec.Strategy
 
 			if err = r.updateResource(cr, e); err != nil {
 				return err

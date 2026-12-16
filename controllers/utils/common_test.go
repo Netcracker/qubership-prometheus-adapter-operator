@@ -59,7 +59,31 @@ func TestPredicateCreateAndDelete(t *testing.T) {
 	assert.True(t, p.Create(event.CreateEvent{Object: adapterCM}))
 	assert.False(t, p.Create(event.CreateEvent{Object: configMap("other", nil, nil)}))
 	assert.True(t, p.Delete(event.DeleteEvent{Object: adapterCM}))
-	assert.False(t, p.Delete(event.DeleteEvent{Object: adapterCM, DeleteStateUnknown: true}))
+	assert.True(t, p.Delete(event.DeleteEvent{Object: adapterCM, DeleteStateUnknown: true}), "delete found on relist")
+	assert.False(t, p.Delete(event.DeleteEvent{Object: configMap("other", nil, nil)}))
+
+	cr := &promv1.PrometheusAdapter{ObjectMeta: metav1.ObjectMeta{Name: "prometheus-adapter"}}
+	assert.True(t, p.Create(event.CreateEvent{Object: cr}))
+	assert.True(t, p.Delete(event.DeleteEvent{Object: cr, DeleteStateUnknown: true}))
+}
+
+func TestPredicateGeneric(t *testing.T) {
+	p := PrometheusAdapterIgnorePredicates()
+
+	assert.True(t, p.Generic(event.GenericEvent{Object: configMap(PrometheusAdapterConfig, nil, nil)}))
+	assert.True(t, p.Generic(event.GenericEvent{Object: &promv1.PrometheusAdapter{}}))
+	assert.False(t, p.Generic(event.GenericEvent{Object: configMap("other", nil, nil)}))
+}
+
+func TestPredicateDropsOtherKinds(t *testing.T) {
+	p := PrometheusAdapterIgnorePredicates()
+	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: PrometheusAdapterConfig}}
+
+	assert.False(t, p.Create(event.CreateEvent{Object: secret}))
+	assert.False(t, p.Update(event.UpdateEvent{ObjectOld: secret, ObjectNew: secret}))
+	assert.False(t, p.Delete(event.DeleteEvent{Object: secret}))
+	assert.False(t, p.Generic(event.GenericEvent{Object: secret}))
+	assert.False(t, IsRelevantObject(secret))
 }
 
 func TestConfigChecksum(t *testing.T) {

@@ -1,7 +1,7 @@
 package utils
 
 import (
-    "crypto/sha256"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"reflect"
@@ -36,7 +36,9 @@ func ConfigChecksum(data map[string]string) (string, error) {
 func PrometheusAdapterIgnorePredicates() predicate.Predicate {
 	return predicate.Funcs{
 		DeleteFunc: func(e event.DeleteEvent) bool {
-			return IsRelevantObject(e.Object) && !e.DeleteStateUnknown
+			// Also pass deletes that the informer found on relist after a lost watch connection
+			// (DeleteStateUnknown); otherwise the operator misses them.
+			return IsRelevantObject(e.Object)
 		},
 		UpdateFunc: func(e event.UpdateEvent) bool {
 			switch obj := e.ObjectNew.(type) {

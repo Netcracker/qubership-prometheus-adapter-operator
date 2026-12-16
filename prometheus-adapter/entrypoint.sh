@@ -14,29 +14,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Runs prometheus-adapter
-manage_adapter() {
-    while true; do
-        echo "Running prometheus-adapter ..."
-        "$@" & # Run adapter as a daemon
-        adapter_pid=$!
-        echo "Ran prometheus-adapter with adapter_pid $adapter_pid"
-        wait $adapter_pid
-
-        # Kill adapter
-        if kill -0 $adapter_pid >&/dev/null; then
-            echo "Kill job_pid $adapter_pid"
-            kill $adapter_pid
-        fi
-
-        echo "Exiting ..."
-        break
-    done
-}
-
-main() {
-    # Run prometheus-adapter
-    manage_adapter "$@"
-}
-
-main "$@"
+# Replace the shell with prometheus-adapter so that tini delivers SIGTERM to the adapter itself.
+# The adapter then stops accepting connections and finishes in-flight requests before it exits.
+exec "$@"
