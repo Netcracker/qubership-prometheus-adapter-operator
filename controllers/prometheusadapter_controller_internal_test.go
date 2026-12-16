@@ -2,12 +2,15 @@ package controllers
 
 import (
 	"context"
+	"strings"
+	"sync"
 	"testing"
 
 	promv1 "github.com/Netcracker/qubership-prometheus-adapter-operator/api/v1"
 	"github.com/Netcracker/qubership-prometheus-adapter-operator/controllers/config"
 	"github.com/Netcracker/qubership-prometheus-adapter-operator/controllers/utils"
 	"github.com/go-logr/logr"
+	"github.com/go-logr/logr/funcr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
@@ -67,7 +70,7 @@ func TestHandleDeploymentSetsConfigChecksum(t *testing.T) {
 	cm := newAdapterConfigMap("rules: []")
 	r := newTestReconciler(t, cr, cm)
 
-	require.NoError(t, r.handleDeployment(cr))
+	mustHandleDeployment(t, r, cr)
 
 	want, err := utils.ConfigChecksum(cm.Data)
 	require.NoError(t, err)
@@ -78,20 +81,20 @@ func TestHandleDeploymentChangesChecksumOnlyWhenConfigDataChanges(t *testing.T) 
 	cr := newTestCR()
 	cm := newAdapterConfigMap("rules: []")
 	r := newTestReconciler(t, cr, cm)
-	require.NoError(t, r.handleDeployment(cr))
+	mustHandleDeployment(t, r, cr)
 	initial := deploymentChecksum(t, r)
 
 	// A labels-only update keeps the pod template unchanged, so no rollout happens.
 	require.NoError(t, r.Client.Get(context.TODO(), client.ObjectKeyFromObject(cm), cm))
 	cm.Labels = map[string]string{"app.kubernetes.io/version": "v0.12.0"}
 	require.NoError(t, r.Client.Update(context.TODO(), cm))
-	require.NoError(t, r.handleDeployment(cr))
+	mustHandleDeployment(t, r, cr)
 	assert.Equal(t, initial, deploymentChecksum(t, r))
 
 	// A data update changes the pod template, which rolls the adapter out.
 	cm.Data["config.yaml"] = "rules: [changed]"
 	require.NoError(t, r.Client.Update(context.TODO(), cm))
-	require.NoError(t, r.handleDeployment(cr))
+	mustHandleDeployment(t, r, cr)
 	assert.NotEqual(t, initial, deploymentChecksum(t, r))
 }
 
@@ -99,7 +102,8 @@ func TestHandleDeploymentFailsWithoutConfigMap(t *testing.T) {
 	cr := newTestCR()
 	r := newTestReconciler(t, cr)
 
-	assert.Error(t, r.handleDeployment(cr))
+	_, err := r.handleDeployment(cr)
+	assert.Error(t, err)
 }
 
 func TestHandleDeploymentUpdatesStrategyOfExistingDeployment(t *testing.T) {
@@ -110,7 +114,7 @@ func TestHandleDeploymentUpdatesStrategyOfExistingDeployment(t *testing.T) {
 	}
 	r := newTestReconciler(t, cr, newAdapterConfigMap("rules: []"), existing)
 
-	require.NoError(t, r.handleDeployment(cr))
+	mustHandleDeployment(t, r, cr)
 
 	d := &appsv1.Deployment{}
 	require.NoError(t, r.Client.Get(context.TODO(), client.ObjectKeyFromObject(existing), d))
@@ -153,7 +157,7 @@ func TestDeploymentRolloutStatus(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			done, stalled, msg := deploymentRolloutStatus(tt.d)
+			done, stalled, msg := deploymentRolloutStatus(tt.d, tt.d.Generation)
 			assert.Equal(t, tt.done, done)
 			assert.Equal(t, tt.stalled, stalled)
 			assert.Equal(t, tt.done, msg == "", "an unfinished rollout explains why")
@@ -165,7 +169,7 @@ func TestCheckDeploymentRolloutWithoutDeployment(t *testing.T) {
 	cr := newTestCR()
 	r := newTestReconciler(t, cr)
 
-	done, stalled, msg := r.checkDeploymentRollout(cr)
+	done, stalled, msg := r.checkDeploymentRollout(cr, 0)
 	assert.False(t, done)
 	assert.False(t, stalled)
 	assert.Contains(t, msg, "cannot read Deployment")
@@ -259,3 +263,96 @@ func setDeploymentStatus(t *testing.T, r *PrometheusAdapterReconciler, status ap
 }
 
 func int32Ptr(v int32) *int32 { return &v }
+
+func mustHandleDeployment(t *testing.T, r *PrometheusAdapterReconciler, cr *promv1.PrometheusAdapter) int64 {
+	t.Helper()
+	generation, err := r.handleDeployment(cr)
+	require.NoError(t, err)
+	return generation
+}
+
+func TestHandleDeploymentReturnsAcceptedGeneration(t *testing.T) {
+	cr := newTestCR()
+	r := newTestReconciler(t, cr, newAdapterConfigMap("rules: []"))
+
+	created := mustHandleDeployment(t, r, cr)
+	updated := mustHandleDeployment(t, r, cr)
+
+	d := &appsv1.Deployment{}
+	require.NoError(t, r.Client.Get(context.TODO(), types.NamespacedName{Name: "prometheus-adapter", Namespace: testNamespace}, d))
+	assert.Equal(t, d.Generation, updated)
+	assert.LessOrEqual(t, created, updated)
+}
+
+func TestCheckDeploymentRolloutWaitsForCacheToCatchUp(t *testing.T) {
+	cr := newTestCR()
+	// The cache still holds the previous Deployment: generation 1 with a finished rollout.
+	previous := &appsv1.Deployment{
+		ObjectMeta: metav1.ObjectMeta{Name: "prometheus-adapter", Namespace: testNamespace, Generation: 1},
+		Spec:       appsv1.DeploymentSpec{Replicas: int32Ptr(1)},
+		Status:     appsv1.DeploymentStatus{ObservedGeneration: 1, Replicas: 1, UpdatedReplicas: 1, AvailableReplicas: 1},
+	}
+	r := newTestReconciler(t, cr, previous)
+
+	done, stalled, msg := r.checkDeploymentRollout(cr, 2)
+	assert.False(t, done, "the write accepted generation 2, so the finished rollout of generation 1 does not count")
+	assert.False(t, stalled)
+	assert.Contains(t, msg, "waiting for 2")
+
+	done, _, _ = r.checkDeploymentRollout(cr, 1)
+	assert.True(t, done)
+}
+
+// logRecorder collects the messages written to a logr.Logger.
+type logRecorder struct {
+	mu   sync.Mutex
+	logs []string
+}
+
+func (l *logRecorder) logger() logr.Logger {
+	return funcr.New(func(prefix, args string) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.logs = append(l.logs, args)
+	}, funcr.Options{})
+}
+
+func (l *logRecorder) contains(s string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, line := range l.logs {
+		if strings.Contains(line, s) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestReconcileReportsStalledRolloutWhenClusterRoleWriteFails(t *testing.T) {
+	resetControllerConfig(t)
+	cr := newTestCR()
+	forbidden := apierrors.NewForbidden(schema.GroupResource{Group: "rbac.authorization.k8s.io", Resource: "clusterroles"}, "", nil)
+	r := newReconcilerWithInterceptor(t, interceptor.Funcs{
+		Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			if _, ok := obj.(*rbacv1.ClusterRole); ok {
+				return forbidden
+			}
+			return c.Create(ctx, obj, opts...)
+		},
+	}, cr)
+	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(cr)}
+	_, err := r.Reconcile(context.TODO(), req)
+	require.Error(t, err)
+
+	setDeploymentStatus(t, r, appsv1.DeploymentStatus{
+		Replicas: 2, UpdatedReplicas: 1, AvailableReplicas: 1,
+		Conditions: []appsv1.DeploymentCondition{{Type: appsv1.DeploymentProgressing, Reason: ProgressDeadlineExceededReason}},
+	})
+	logs := &logRecorder{}
+	r.Log = logs.logger()
+
+	_, err = r.Reconcile(context.TODO(), req)
+
+	require.Error(t, err, "the ClusterRole error is still returned so that it is retried")
+	assert.True(t, logs.contains("rollout stalled"), "the stalled rollout is reported despite the ClusterRole error")
+}
