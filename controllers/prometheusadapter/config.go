@@ -17,6 +17,7 @@ package prometheusadapter
 import (
 	"context"
 	"fmt"
+	"sort"
 	"time"
 
 	promv1 "github.com/Netcracker/qubership-prometheus-adapter-operator/api/v1"
@@ -76,6 +77,15 @@ func (m *PrometheusAdapterManager) RebuildPrometheusAdapterConfig() error {
 		}
 
 		m.log.Info(fmt.Sprintf("updating custom rules: actual custom metric rules: %v", allCustomMetricRules.ItemsToString()))
+		// The cache lists objects in no fixed order. Sort them so that the same rules produce the same
+		// ConfigMap data; otherwise the adapter is rolled out on reconciles that change nothing.
+		sort.Slice(allCustomMetricRules.Items, func(i, j int) bool {
+			a, b := allCustomMetricRules.Items[i], allCustomMetricRules.Items[j]
+			if a.Namespace != b.Namespace {
+				return a.Namespace < b.Namespace
+			}
+			return a.Name < b.Name
+		})
 		// Marshall all rules to JSON
 		for _, rule := range allCustomMetricRules.Items {
 			configMapModel.CustomMetricRules = append(configMapModel.CustomMetricRules, rule.Spec.Rules...)
