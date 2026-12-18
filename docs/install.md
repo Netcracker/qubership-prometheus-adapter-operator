@@ -18,7 +18,7 @@ To install the chart with the release name `prometheus-adapter`:
 helm install prometheus-adapter charts/qubership-prometheus-adapter-operator
 ```
 
-The command deploys a Stash operator on the Kubernetes cluster in the default configuration.
+The command deploys the Prometheus Adapter Operator with the default settings.
 The [configuration](#configuration) section lists the parameters that can be configured during installation.
 
 > **Tip**: List all releases using `helm list`
@@ -43,7 +43,7 @@ The following table lists the configurable parameters of the `prometheus-adapter
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | nameOverride                                     | Provide a name in place of qubership-prometheus-adapter-operator for `app:` labels                                                                                                                                                                                                                                                                                                                      | `""`                                                                |
 | fullnameOverride                                 | Provide a name to substitute for the full names of resources                                                                                                                                                                                                                                                                                                                                            | `""`                                                                |
-| image                                            | A Docker image to use for qubership-prometheus-adapter-operator deployment Type: string Mandatory: yes                                                                                                                                                                                                                                                                                                  | `"ghcr.io/netcracker/qubership-prometheus-adapter-operator:0.12.0"` |
+| image                                            | A Docker image to use for qubership-prometheus-adapter-operator deployment Type: string Mandatory: yes                                                                                                                                                                                                                                                                                                  | `"ghcr.io/netcracker/qubership-prometheus-adapter-operator:0.15.0"` |
 | role.install                                     | Allow to disable create Role during deploy Type: object Mandatory: no                                                                                                                                                                                                                                                                                                                                   | `yes`                                                               |
 | clusterRole.install                              | Allow to disable create ClusterRole during deploy Type: object Mandatory: no                                                                                                                                                                                                                                                                                                                            | `yes`                                                               |
 | roleBinding.install                              | Allow to disable create RoleBinding during deploy Type: object Mandatory: no                                                                                                                                                                                                                                                                                                                            | `yes`                                                               |
@@ -53,7 +53,7 @@ The following table lists the configurable parameters of the `prometheus-adapter
 | nodeSelector                                     | Allow define which Nodes the Pods are scheduled on. Type: map[string] Mandatory: no Default: not set                                                                                                                                                                                                                                                                                                    | `{}`                                                                |
 | APIService.resourceMetrics                       | Enable/disable creating APIServices for `metrics.k8s.io`. Type: bool Mandatory: no Default: true                                                                                                                                                                                                                                                                                                        | `true`                                                              |
 | APIService.customMetrics                         | Enable/disable creating APIServices for `custom.metrics.io`. Type: bool Mandatory: no Default: true                                                                                                                                                                                                                                                                                                     | `true`                                                              |
-| prometheusAdapter.image                          | A Docker image to use for prometheus-adapter deployment Type: string Mandatory: yes                                                                                                                                                                                                                                                                                                                     | `"ghcr.io/netcracker/qubership-prometheus-adapter:0.12.0"`          |
+| prometheusAdapter.image                          | A Docker image to use for prometheus-adapter deployment Type: string Mandatory: yes                                                                                                                                                                                                                                                                                                                     | `"ghcr.io/netcracker/qubership-prometheus-adapter:0.15.0"`          |
 | prometheusAdapter.metricsRelistInterval          | This is the interval at which to update the cache of available metrics from Prometheus. Since the adapter only lists metrics during discovery that exist between the current time and the last discovery query, your relist interval should be equal to or larger than your Prometheus scrape interval, otherwise your metrics will occasionally disappear from the adapter. Type: string Mandatory: no | `"1m"`                                                              |
 | prometheusAdapter.enableResourceMetrics          | Enable adapter for `metrics.k8s.io`. Type: bool                                                                                                                                                                                                                                                                                                                                                         | `false`                                                             |
 | prometheusAdapter.enableCustomMetrics            | Enable adapter for `custom.metrics.k8s.io`. Type: bool                                                                                                                                                                                                                                                                                                                                                  | `true`                                                              |
@@ -68,7 +68,8 @@ The following table lists the configurable parameters of the `prometheus-adapter
 Specify each parameter using the `--set key=value[,key=value]` argument to `helm install`. For example:
 
 ```console
-helm install prometheus-adapter charts/qubership-prometheus-adapter-operator --set image="ghcr.io/netcracker/qubership-prometheus-adapter-operator:0.12.0"
+helm install prometheus-adapter charts/qubership-prometheus-adapter-operator \
+  --set image="ghcr.io/netcracker/qubership-prometheus-adapter-operator:0.15.0"
 ```
 
 Alternatively, a YAML file that specifies the values for the parameters can be provided while
@@ -76,4 +77,19 @@ installing the chart. For example:
 
 ```console
 helm install prometheus-adapter charts/qubership-prometheus-adapter-operator --values values.yaml
+```
+
+## Upgrade to 0.15.0
+
+Chart 0.3.2 removes wildcard permissions for the resource and custom metrics APIs. Earlier operators still request
+these permissions, so Kubernetes can reject the adapter ClusterRole during an upgrade.
+
+If you set `image` or `prometheusAdapter.image` in a values file or on the command line, update both image tags to
+`0.15.0` or remove the overrides to use the chart defaults. If you use `--reuse-values`, update any saved image
+overrides explicitly.
+
+```console
+helm upgrade prometheus-adapter charts/qubership-prometheus-adapter-operator --reuse-values \
+  --set image=ghcr.io/netcracker/qubership-prometheus-adapter-operator:0.15.0 \
+  --set prometheusAdapter.image=ghcr.io/netcracker/qubership-prometheus-adapter:0.15.0
 ```
