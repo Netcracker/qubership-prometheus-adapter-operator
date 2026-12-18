@@ -309,14 +309,6 @@ func (f *Factory) CustomMetricsClusterRole() (*rbacv1.ClusterRole, error) {
 			Verbs:     []string{"get", "list", "watch"},
 			APIGroups: []string{""},
 			Resources: []string{"nodes"},
-		}, rbacv1.PolicyRule{
-			Verbs:     []string{"get", "list", "watch"},
-			APIGroups: []string{"metrics.k8s.io"},
-			Resources: []string{"*"},
-		}, rbacv1.PolicyRule{
-			Verbs:     []string{"get", "list", "watch"},
-			APIGroups: []string{"custom.metrics.k8s.io"},
-			Resources: []string{"*"},
 		})
 	}
 	return &cr, nil
