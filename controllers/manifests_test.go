@@ -16,13 +16,19 @@ package controllers_test
 
 import (
 	"bufio"
+	"bytes"
+	"fmt"
 	"os"
+	"os/exec"
+	"slices"
+	"strings"
 	"testing"
 
 	api "github.com/Netcracker/qubership-prometheus-adapter-operator/api/v1"
 
 	"github.com/Netcracker/qubership-prometheus-adapter-operator/controllers"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -176,6 +182,70 @@ func TestCustomMetricsConfigMapManifest(t *testing.T) {
 	assert.Equal(t, cm, configMap)
 }
 
+func TestMetricsClusterRoles(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		resource, custom bool
+	}{
+		{"resource only", true, false},
+		{"custom only", false, true},
+		{"both", true, true},
+		{"neither", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Run("adapter", func(t *testing.T) {
+				adapter := &api.PrometheusAdapter{Spec: api.PrometheusAdapterSpec{
+					EnableResourceMetrics: tc.resource,
+					EnableCustomMetrics:   tc.custom,
+				}}
+				role, err := controllers.NewFactory(adapter).CustomMetricsClusterRole()
+				require.NoError(t, err)
+				assertMetricsPermissions(t, role.Rules, tc.resource || tc.custom)
+			})
+
+			t.Run("operator", func(t *testing.T) {
+				if _, err := exec.LookPath("helm"); err != nil {
+					t.Skip("Helm is required to render the operator ClusterRole")
+				}
+				cmd := exec.Command("helm", "template", "adapter", "../charts/qubership-prometheus-adapter-operator",
+					"--show-only", "templates/clusterrole.yaml",
+					"--set", fmt.Sprintf("prometheusAdapter.enableResourceMetrics=%t", tc.resource),
+					"--set", fmt.Sprintf("prometheusAdapter.enableCustomMetrics=%t", tc.custom))
+				cmd.Stderr = os.Stderr
+				output, err := cmd.Output()
+				require.NoError(t, err)
+				var role rbacv1.ClusterRole
+				require.NoError(t, yaml.NewYAMLOrJSONDecoder(bytes.NewReader(output), 100).Decode(&role))
+				assertMetricsPermissions(t, role.Rules, tc.resource || tc.custom)
+			})
+		})
+	}
+}
+
+func assertMetricsPermissions(t *testing.T, rules []rbacv1.PolicyRule, metricsEnabled bool) {
+	t.Helper()
+	var nodeVerbs, reviewVerbs []string
+	for _, rule := range rules {
+		for _, fields := range [][]string{rule.APIGroups, rule.Resources, rule.Verbs} {
+			for _, field := range fields {
+				assert.False(t, strings.Contains(field, "*"), "unexpected wildcard in rule %+v", rule)
+			}
+		}
+		if slices.Contains(rule.APIGroups, "") && slices.Contains(rule.Resources, "nodes") {
+			nodeVerbs = append(nodeVerbs, rule.Verbs...)
+		}
+		if slices.Contains(rule.APIGroups, "authorization.k8s.io") && slices.Contains(rule.Resources, "subjectaccessreviews") {
+			reviewVerbs = append(reviewVerbs, rule.Verbs...)
+		}
+	}
+	if metricsEnabled {
+		assert.ElementsMatch(t, []string{"get", "list", "watch"}, nodeVerbs)
+	} else {
+		assert.Empty(t, nodeVerbs)
+	}
+	assert.ElementsMatch(t, []string{"create"}, reviewVerbs)
+}
+
 func TestPrometheusAdapterOperatorManifests(t *testing.T) {
 	cr = &api.PrometheusAdapter{
 		Spec: api.PrometheusAdapterSpec{
@@ -229,13 +299,6 @@ func TestPrometheusAdapterOperatorManifests(t *testing.T) {
 			t.Fatal(err)
 		}
 		assert.NotNil(t, m, "Service Account manifest should not be empty")
-	})
-	t.Run("Test Custom Metric Cluster Role manifest", func(t *testing.T) {
-		m, err := factory.CustomMetricsClusterRole()
-		if err != nil {
-			t.Fatal(err)
-		}
-		assert.NotNil(t, m, "Custom Metric Cluster Role manifest should not be empty")
 	})
 	t.Run("Test Custom Metric Cluster Role Binding manifest", func(t *testing.T) {
 		m, err := factory.CustomMetricsClusterRoleBinding()
