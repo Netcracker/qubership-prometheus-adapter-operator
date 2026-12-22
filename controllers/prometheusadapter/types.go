@@ -39,7 +39,9 @@ func NewPrometheusAdapterManager(client client.Client, log logr.Logger) *Prometh
 // ConfigMap represents prometheus-adapter ConfigMap which holds metrics rules.
 type ConfigMap struct {
 	CustomMetricRules []promv1.CustomMetricRuleConfig `json:"rules,omitempty"`
-	ResourceRules     ResourceRules                   `json:"resourceRules,omitempty"`
+	// ResourceRules is nil when resource metrics are disabled. The adapter serves `metrics.k8s.io` whenever
+	// the `resourceRules` key is present, even if every query in it is empty.
+	ResourceRules *ResourceRules `json:"resourceRules,omitempty"`
 }
 
 // ResourceRules describe the rules for querying resource metrics
