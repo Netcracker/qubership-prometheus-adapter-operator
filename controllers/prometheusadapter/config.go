@@ -52,7 +52,7 @@ func (m *PrometheusAdapterManager) RebuildPrometheusAdapterConfig() error {
 		configMap := corev1.ConfigMap{}
 		err := m.client.Get(context.TODO(), apimachinerytypes.NamespacedName{Name: "prometheus-adapter-resource-rules", Namespace: cfg.GetActivatedBy().Namespace}, &configMap)
 		if errors.IsNotFound(err) {
-			m.log.Info("failed to get prometheus-adapter-resource-rules configmap. use default configmap")	
+			m.log.Info("failed to get prometheus-adapter-resource-rules configmap. use default configmap")
 			configMapModel.ResourceRules = &defaultResourceRules
 		} else if err != nil {
 			m.log.Error(err, "updating resource rules: failed get prometheus-adapter-resource-rules configmap")

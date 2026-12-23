@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	promv1 "github.com/Netcracker/qubership-prometheus-adapter-operator/api/v1"
-	"github.com/Netcracker/qubership-prometheus-adapter-operator/controllers/config"
 	"github.com/Netcracker/qubership-prometheus-adapter-operator/controllers/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,8 +41,7 @@ func newResourceRulesConfigMap(data string) *corev1.ConfigMap {
 
 // startAdapter reconciles a CR that enables only custom metrics and marks the adapter Deployment as available.
 func startAdapter(t *testing.T, objs ...client.Object) *PrometheusAdapterReconciler {
-	resetControllerCfg()
-	t.Cleanup(resetControllerCfg)
+	resetControllerConfig(t)
 
 	cr := newTestCR()
 	cr.Spec.EnableCustomMetrics = true
@@ -53,22 +51,13 @@ func startAdapter(t *testing.T, objs ...client.Object) *PrometheusAdapterReconci
 
 	d := &appsv1.Deployment{}
 	require.NoError(t, r.Client.Get(context.TODO(), client.ObjectKeyFromObject(cr), d))
-	d.Status.AvailableReplicas = 1
+	d.Status = appsv1.DeploymentStatus{Replicas: 1, UpdatedReplicas: 1, AvailableReplicas: 1}
 	require.NoError(t, r.Client.Status().Update(context.TODO(), d))
 
 	res, err := reconcileAdapter(r)
 	require.NoError(t, err)
 	require.Zero(t, res, "reconcile must get past the Deployment availability check")
 	return r
-}
-
-// resetControllerConfig clears the process-wide controller state shared between tests.
-func resetControllerCfg() {
-	cfg := config.GetControllerConfig()
-	cfg.Deactivate()
-	cfg.SetActivatedBy(nil)
-	cfg.SetCustomMetricRulesSelectors(config.EmptyLabelSelector)
-	cfg.SetEnabledAdapters(false, false)
 }
 
 func reconcileAdapter(r *PrometheusAdapterReconciler) (ctrl.Result, error) {
