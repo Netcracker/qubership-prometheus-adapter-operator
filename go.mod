@@ -8,7 +8,7 @@ require (
 	github.com/Netcracker/qubership-prometheus-adapter-operator/api v0.0.0-20261225101610-ee669eeefa94
 	github.com/go-logr/logr v1.4.4
 	github.com/onsi/ginkgo/v2 v2.38.0
-	github.com/onsi/gomega v1.45.1
+	github.com/onsi/gomega v1.46.0
 	github.com/prometheus/common v0.74.0
 	github.com/stretchr/testify v1.12.1
 	k8s.io/api v0.37.4
