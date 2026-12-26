@@ -17,7 +17,6 @@ package controllers
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"strings"
 	"time"
 
@@ -96,19 +95,16 @@ func (r *PrometheusAdapterReconciler) Reconcile(ctx context.Context, req ctrl.Re
 	}
 
 	// Fill controllers config and update configmap
-	oldSelectors := cfg.GetCustomMetricRulesSelectors()
-
 	if len(customResourceInstance.Spec.CustomScaleMetricRulesSelector) > 0 {
 		cfg.SetCustomMetricRulesSelectors(customResourceInstance.Spec.CustomScaleMetricRulesSelector)
 	} else {
 		cfg.SetCustomMetricRulesSelectors(config.EmptyLabelSelector)
 	}
 
-	if !reflect.DeepEqual(oldSelectors, cfg.GetCustomMetricRulesSelectors()) {
-		prometheusAdapterManager := prometheusadapter.NewPrometheusAdapterManager(r.Client, r.Log)
-		if err := prometheusAdapterManager.RebuildPrometheusAdapterConfig(); err != nil {
-			return ctrl.Result{}, err
-		}
+	// Rebuild on every reconcile: the config depends on the enabled metrics APIs as well as the selectors.
+	prometheusAdapterManager := prometheusadapter.NewPrometheusAdapterManager(r.Client, r.Log)
+	if err := prometheusAdapterManager.RebuildPrometheusAdapterConfig(); err != nil {
+		return ctrl.Result{}, err
 	}
 
 	if !r.reportRollout(customResourceInstance, generation) {
