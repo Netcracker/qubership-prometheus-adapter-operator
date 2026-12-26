@@ -1,7 +1,7 @@
 github.com/Masterminds/semver/v3 v3.5.0 h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAwZ/2OOE=
 github.com/Masterminds/semver/v3 v3.5.0/go.mod h1:4V+yj/TJE1HU9XfppCwVMZq3I84lprf4nC11bSS5beM=
-github.com/Netcracker/qubership-prometheus-adapter-operator/api v0.0.0-20261225132831-73b15940c8e8 h1:O+7njbCOs0VL0prxpQ87iwvvmi8jHTieNg6Y+C4HHOI=
-github.com/Netcracker/qubership-prometheus-adapter-operator/api v0.0.0-20261225132831-73b15940c8e8/go.mod h1:ShTcK02cM8QWnSLvzQROESwMZROk7tSvtaDxrPvV++w=
+github.com/Netcracker/qubership-prometheus-adapter-operator/api v0.0.0-20261225140512-f3778b8bd989 h1:SKdfbw+RH2qD88LxZ3Sku+qmOSMxiSWlBgdTHfL35DU=
+github.com/Netcracker/qubership-prometheus-adapter-operator/api v0.0.0-20261225140512-f3778b8bd989/go.mod h1:ShTcK02cM8QWnSLvzQROESwMZROk7tSvtaDxrPvV++w=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
