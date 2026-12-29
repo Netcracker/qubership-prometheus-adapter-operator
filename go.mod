@@ -5,7 +5,7 @@ go 1.26.7
 toolchain go1.27.5
 
 require (
-	github.com/Netcracker/qubership-prometheus-adapter-operator/api v0.0.0-20261229054317-ac67d2f048fb
+	github.com/Netcracker/qubership-prometheus-adapter-operator/api v0.0.0-20261229100706-ea0a19fc7358
 	github.com/go-logr/logr v1.4.4
 	github.com/onsi/ginkgo/v2 v2.40.0
 	github.com/onsi/gomega v1.47.2
