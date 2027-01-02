@@ -24,7 +24,7 @@ var (
 		CPU: ResourceRule{
 			ContainerLabel: "container",
 			ContainerQuery: "sum by (<<.GroupBy>>) (irate (container_cpu_usage_seconds_total{<<.LabelMatchers>>,container!=\"\",pod!=\"\"}[4m]))",
-			NodeQuery:      "sum by (<<.GroupBy>>) (irate(node_cpu_seconds_total{<<.LabelMatchers>>}[4m]))",
+			NodeQuery:      "sum by (<<.GroupBy>>) (irate(node_cpu_seconds_total{<<.LabelMatchers>>,mode!=\"idle\"}[4m]))",
 			Resources: ResourceMapping{
 				Overrides: map[string]GroupResource{
 					"namespace": {

@@ -183,6 +183,7 @@ func resetControllerConfig(t *testing.T) {
 		cfg.Deactivate()
 		cfg.SetActivatedBy(nil)
 		cfg.SetCustomMetricRulesSelectors(config.EmptyLabelSelector)
+		cfg.SetEnabledAdapters(false, false)
 	}
 	reset()
 	t.Cleanup(reset)

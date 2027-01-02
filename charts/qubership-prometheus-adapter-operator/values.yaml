@@ -143,7 +143,7 @@ apiServiceSmokeTest:
 #      containerQuery: |
 #        sum by (<<.GroupBy>>) (irate (container_cpu_usage_seconds_total{<<.LabelMatchers>>,container!="",pod!=""}[4m]))
 #      nodeQuery: |
-#        sum by (<<.GroupBy>>) (irate(node_cpu_seconds_total{<<.LabelMatchers>>}[4m]))
+#        sum by (<<.GroupBy>>) (irate(node_cpu_seconds_total{<<.LabelMatchers>>,mode!="idle"}[4m]))
 #      resources:
 #        overrides:
 #          namespace:

@@ -40,7 +40,6 @@ import (
 func (m *PrometheusAdapterManager) RebuildPrometheusAdapterConfig() error {
 	configMapModel := &ConfigMap{
 		CustomMetricRules: []promv1.CustomMetricRuleConfig{},
-		ResourceRules:     ResourceRules{},
 	}
 
 	m.log.Info("updating rules: start")
@@ -54,12 +53,14 @@ func (m *PrometheusAdapterManager) RebuildPrometheusAdapterConfig() error {
 		err := m.client.Get(context.TODO(), apimachinerytypes.NamespacedName{Name: "prometheus-adapter-resource-rules", Namespace: cfg.GetActivatedBy().Namespace}, &configMap)
 		if errors.IsNotFound(err) {
 			m.log.Info("failed to get prometheus-adapter-resource-rules configmap. use default configmap")
-			configMapModel.ResourceRules = defaultResourceRules
-		} else {
-			err = yaml.Unmarshal([]byte(configMap.Data["config.yaml"]), &configMapModel)
-			if err != nil {
-				m.log.Error(err, "Error unmarshal configMap content")
-			}
+			configMapModel.ResourceRules = &defaultResourceRules
+		} else if err != nil {
+			m.log.Error(err, "updating resource rules: failed get prometheus-adapter-resource-rules configmap")
+			return err
+		} else if err = yaml.Unmarshal([]byte(configMap.Data["config.yaml"]), configMapModel); err != nil {
+			// Keep the last working adapter config instead of replacing it with incomplete rules.
+			m.log.Error(err, "updating resource rules: failed unmarshal prometheus-adapter-resource-rules configmap")
+			return err
 		}
 		configMapModel.CustomMetricRules = []promv1.CustomMetricRuleConfig{}
 	}
@@ -102,6 +103,11 @@ func (m *PrometheusAdapterManager) RebuildPrometheusAdapterConfig() error {
 	if err != nil {
 		m.log.Error(err, "updating custom rules: failed marshall prometheus-adapter ConfigMap with metrics rules")
 		return err
+	}
+
+    if configMap.Data["config.yaml"] == string(rawConfigMap) {
+		m.log.Info("updating rules: configmap is up to date")
+		return nil
 	}
 
 	// Update config map
